@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'">
+  <title>MSME Samadhaan delayed-payment interest claim builder · Open MSME</title>
+  <meta name="description" content="Compute MSMED Act Section 16 compound interest (monthly rests, three times the RBI bank rate) on late buyer payments and draft a Samadhaan claim narrative with an invoice annexure. Free, runs in your browser.">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:title" content="MSME Samadhaan delayed-payment interest claim builder · Open MSME">
+  <meta property="og:description" content="Statutory compound interest on delayed payments to micro and small enterprises, with a ready claim narrative and annexure.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/accent.css">
+  <link rel="stylesheet" href="assets/tool.css">
+  <script src="assets/theme-init.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">
+        <span class="dot"></span><b>Open MSME</b><span class="tag">samadhaan interest</span>
+      </a>
+      <span class="sp"></span>
+      <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+      <button class="themer" data-themer type="button">Theme</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="eyebrow">Tax &amp; compliance · India</div>
+        <h1>Delayed-payment interest claim builder</h1>
+        <p class="lede">A buyer who pays a micro or small supplier late owes compound interest with monthly rests at three times the RBI bank rate. Enter your invoices and payment dates; this works out the statutory interest invoice by invoice and drafts the claim narrative and annexures for an MSME Samadhaan filing.</p>
+        <div class="who">
+          <span class="pill">Micro &amp; small suppliers</span>
+          <span class="pill reg">MSMED Act 2006 §15–16</span>
+          <span class="pill reg">MSME Samadhaan</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="cols">
+        <section class="card" aria-labelledby="h-inv">
+          <h2 id="h-inv">1 · Invoices</h2>
+          <p class="help">One row per invoice. Leave <b>Acceptance</b> blank to use the invoice/delivery date. Leave <b>Agreed due date</b> blank if no payment period was agreed in writing. Leave <b>Paid on</b> blank if still unpaid — interest is then worked out to the claim date. For a part payment, enter each paid portion as its own row.</p>
+          <div class="tablewrap">
+            <table class="grid" id="inv-table">
+              <thead>
+                <tr>
+                  <th scope="col">Invoice no.</th>
+                  <th scope="col">Invoice / delivery date</th>
+                  <th scope="col">Acceptance <span class="hint">optional</span></th>
+                  <th scope="col">Agreed due date <span class="hint">optional</span></th>
+                  <th scope="col">Amount due (₹)</th>
+                  <th scope="col">Paid on <span class="hint">blank = unpaid</span></th>
+                  <th scope="col"><span class="sr">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody id="inv-body"></tbody>
+            </table>
+          </div>
+          <div class="btnrow">
+            <button class="btn ghost" id="add-inv" type="button">+ Add invoice</button>
+          </div>
+          <div class="row2 mt">
+            <div class="field">
+              <label for="asof">Claim date <span class="hint">interest on unpaid invoices runs to this date</span></label>
+              <input type="date" id="asof">
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="h-rate">
+          <h2 id="h-rate">2 · RBI bank rate</h2>
+          <p class="help">Section 16 sets interest at <b>three times the bank rate notified by the Reserve Bank of India</b>. Enter the bank rate and the date it took effect; add a row for each change during your claim period. Each month of interest uses the rate in force on that month's first day. <b>Check current rules:</b> the prefilled row is an example only — confirm the notified bank rate for your dates on the RBI website.</p>
+          <div class="tablewrap">
+            <table class="grid narrow" id="rate-table">
+              <thead><tr><th scope="col">Effective from</th><th scope="col">Bank rate (% p.a.)</th><th scope="col">Statutory rate (3×)</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+              <tbody id="rate-body"></tbody>
+            </table>
+          </div>
+          <div class="btnrow">
+            <button class="btn ghost" id="add-rate" type="button">+ Add rate change</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="h-party">
+          <h2 id="h-party">3 · Parties <span class="hint">for the narrative</span></h2>
+          <div class="row2">
+            <div class="field"><label for="p-supplierName">Supplier (your enterprise)</label><input type="text" id="p-supplierName" autocomplete="organization"></div>
+            <div class="field"><label for="p-udyam">Udyam Registration No.</label><input type="text" id="p-udyam" placeholder="UDYAM-XX-00-0000000"></div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="p-category">Category</label>
+              <select id="p-category"><option value="micro">Micro</option><option value="small">Small</option></select>
+            </div>
+            <div class="field"><label for="p-supplierAddress">Supplier address</label><input type="text" id="p-supplierAddress"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="p-buyerName">Buyer</label><input type="text" id="p-buyerName"></div>
+            <div class="field"><label for="p-buyerGstin">Buyer GSTIN <span class="hint">optional</span></label><input type="text" id="p-buyerGstin"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="p-buyerAddress">Buyer address</label><input type="text" id="p-buyerAddress"></div>
+            <div class="field"><label for="p-goods">Goods / services supplied</label><input type="text" id="p-goods" placeholder="e.g. machined brackets"></div>
+          </div>
+          <div class="field"><label for="p-reminders">Reminders and demands sent</label><textarea id="p-reminders" rows="3" placeholder="e.g. Reminders by email on 05-02-2024 and 20-02-2024; demand notice by registered post on 01-03-2024. No reply received."></textarea></div>
+          <div class="row2">
+            <div class="field"><label for="p-place">Place</label><input type="text" id="p-place"></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="h-res" id="result">
+          <h2 id="h-res">4 · Claim</h2>
+          <div id="errors" class="errors" role="alert" hidden></div>
+          <div class="result-primary">
+            <div class="k">Total claim as on <span id="r-asof">—</span></div>
+            <div class="v" id="r-claim">—</div>
+            <div class="sub" id="r-sub">—</div>
+          </div>
+          <table class="breakdown">
+            <tbody>
+              <tr><td>Invoices entered</td><td class="num" id="r-count">—</td></tr>
+              <tr><td>Total invoice value</td><td class="num" id="r-amount">—</td></tr>
+              <tr><td>Principal still unpaid</td><td class="num" id="r-principal">—</td></tr>
+              <tr><td>Section 16 interest</td><td class="num" id="r-interest">—</td></tr>
+              <tr class="total"><td>Total claim</td><td class="num" id="r-total">—</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Annexure A · invoice-wise claim</h3>
+          <div class="tablewrap">
+            <table class="breakdown annex" id="annex">
+              <thead><tr>
+                <th scope="col">Invoice</th><th scope="col">Invoice date</th><th scope="col">Due date (§15)</th><th scope="col">Basis</th>
+                <th scope="col">Paid / up to</th><th scope="col" class="num">Days late</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Unpaid</th><th scope="col" class="num">Interest</th>
+              </tr></thead>
+              <tbody id="annex-body"></tbody>
+            </table>
+          </div>
+
+          <h3>Annexure B · interest workings</h3>
+          <div id="workings"></div>
+
+          <h3>Claim narrative <span class="hint">draft — review before filing</span></h3>
+          <textarea id="narrative" rows="18" readonly aria-label="Claim narrative"></textarea>
+          <pre class="print-only" id="narrative-print"></pre>
+          <div class="btnrow">
+            <button class="btn primary" id="copy" type="button">Copy narrative</button>
+            <button class="btn ghost" id="csv-a" type="button">Annexure A (CSV)</button>
+            <button class="btn ghost" id="csv-b" type="button">Annexure B (CSV)</button>
+            <button class="btn ghost" id="print" type="button">Print / Save PDF</button>
+            <button class="btn ghost" id="example" type="button">Load example</button>
+            <button class="btn ghost" id="clear" type="button">Clear all</button>
+          </div>
+          <p class="status" id="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <section class="prose">
+        <h2>How the interest is worked out</h2>
+        <p><strong>Due date (Section 15).</strong> If a payment period was agreed in writing, the buyer must pay by that date — but the agreed period cannot exceed <strong>45 days</strong> from the day of acceptance (or deemed acceptance). A longer agreed period is capped at 45 days. With no written agreement, payment is due before the <strong>appointed day</strong>, the day after 15 days from acceptance; so the last day to pay is acceptance + 15 days.</p>
+        <p><strong>Interest (Section 16).</strong> From the day after the due date, the buyer owes <strong>compound interest with monthly rests at three times the RBI bank rate</strong>, whatever the contract says. The tool counts monthly rests on each monthly anniversary of the due date: every full month earns <code>balance × (3 × bank rate) ÷ 12</code>, which is added to the balance before the next month. A final part-month earns <code>balance × rate × days ÷ 365</code>. Interest is rounded to the paisa at each rest.</p>
+        <p><strong>Claim (Section 17).</strong> The claim is the unpaid principal plus the interest on every late invoice — including invoices that were eventually paid late, on which only the interest is still owed.</p>
+        <p><strong>Where to file.</strong> The <strong>MSME Samadhaan</strong> portal of the Ministry of MSME takes delayed-payment applications from Udyam-registered micro and small enterprises, which go to the <strong>Micro and Small Enterprises Facilitation Council</strong> of the State (reference under Section 18). Paste the narrative, attach the annexures and your documents.</p>
+
+        <details class="assumptions">
+          <summary>Assumptions &amp; conventions</summary>
+          <p>If you leave the acceptance date blank, the invoice / delivery date is used — goods are deemed accepted on delivery when the buyer raises no written objection within the statutory window. If the buyer did object, enter the actual acceptance date.</p>
+          <p>Days late = payment date minus due date. Paying one day after the due date costs one day of interest; paying on the due date costs none.</p>
+          <p>Monthly rests are counted from the due date (31 Jan + 1 month = end of February). The part-month uses a 365-day year in leap years too. Some councils and courts compute slightly differently; the month-by-month workings in Annexure B let anyone check every rupee.</p>
+          <p>Each monthly rest uses the bank rate in force on its first interest day. If you want one fixed rate for the whole period, enter a single row.</p>
+          <p>Part payments are not appropriated automatically: enter each paid portion as a separate row with its own payment date. How a part payment is set off (against interest first or principal first) can be disputed — take advice.</p>
+          <p>Amounts are held as whole paise; no floating-point arithmetic touches money.</p>
+          <p>Your data stays in this browser (local storage). Nothing is sent anywhere.</p>
+        </details>
+
+        <div class="note">A calculation aid, not legal advice. Eligibility (Udyam registration as micro or small at the time of supply), limitation and the buyer's defences are for the Facilitation Council to decide — confirm the bank rate and the rules with a professional before filing.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <span>Open MSME · open-source tool for MSMEs in India &amp; the Philippines · MIT</span>
+      <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+    </div>
+  </footer>
+
+  <script src="assets/ui.js"></script>
+  <script src="assets/calc.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

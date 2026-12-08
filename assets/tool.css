@@ -1,0 +1,36 @@
+/* Layout bits this tool needs beyond the shared kit. */
+input[type=date], textarea {
+  width:100%; font:inherit; font-size:.95rem; padding:10px 12px; border-radius:9px;
+  border:1px solid var(--line-2); background:var(--surface); color:var(--ink);
+}
+textarea { resize:vertical; line-height:1.45; }
+textarea#narrative { font-family:var(--mono); font-size:.82rem; background:var(--surface-2); }
+input[type=date]:focus, textarea:focus { outline:2px solid var(--tool); outline-offset:1px; border-color:var(--tool); }
+.help { font-size:.88rem; color:var(--ink-2); margin:0 0 12px; }
+.hint { font-weight:400; color:var(--ink-3); font-size:.78rem; }
+.mt { margin-top:16px; }
+section.card h3 { font-size:.98rem; margin:22px 0 8px; }
+.tablewrap { overflow-x:auto; position:relative; }
+table.grid { width:100%; border-collapse:collapse; font-size:.85rem; min-width:820px; }
+table.grid.narrow { min-width:420px; max-width:620px; }
+table.grid th { text-align:left; font-size:.78rem; color:var(--ink-2); padding:4px 4px 6px; vertical-align:bottom; }
+table.grid td { padding:3px 4px; }
+table.grid input { padding:8px 9px; font-size:.88rem; }
+table.grid td.out { font-family:var(--mono); color:var(--ink-2); white-space:nowrap; }
+.rm { font:inherit; cursor:pointer; border:1px solid var(--line-2); background:var(--surface); color:var(--ink-3); border-radius:8px; width:34px; height:34px; }
+.rm:hover { color:var(--bad); border-color:var(--bad); }
+.annex { min-width:760px; font-size:.82rem; }
+.annex td.basis { font-size:.75rem; color:var(--ink-3); max-width:200px; }
+.annex .late { color:var(--bad); font-weight:600; }
+.errors { border:1px solid var(--bad); color:var(--bad); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:.88rem; }
+.errors ul { margin:0; padding-left:18px; }
+.status { font-size:.85rem; color:var(--ok); min-height:1.2em; }
+details.work { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:6px 0; }
+details.work summary { cursor:pointer; font-size:.88rem; font-weight:600; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.print-only { display:none; }
+@media print {
+  .card:not(#result), .prose, #result .btnrow, #result .status, textarea#narrative { display:none; }
+  .print-only { display:block; white-space:pre-wrap; font-size:.8rem; }
+  details.work { break-inside:avoid; }
+}
