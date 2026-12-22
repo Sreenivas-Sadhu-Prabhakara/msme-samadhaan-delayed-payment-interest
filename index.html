@@ -47,7 +47,7 @@
         <section class="card" aria-labelledby="h-inv">
           <h2 id="h-inv">1 · Invoices</h2>
           <p class="help">One row per invoice. Leave <b>Acceptance</b> blank to use the invoice/delivery date. Leave <b>Agreed due date</b> blank if no payment period was agreed in writing. Leave <b>Paid on</b> blank if still unpaid — interest is then worked out to the claim date. For a part payment, enter each paid portion as its own row.</p>
-          <div class="tablewrap">
+          <div tabindex="0" class="tablewrap">
             <table class="grid" id="inv-table">
               <thead>
                 <tr>
@@ -77,7 +77,7 @@
         <section class="card" aria-labelledby="h-rate">
           <h2 id="h-rate">2 · RBI bank rate</h2>
           <p class="help">Section 16 sets interest at <b>three times the bank rate notified by the Reserve Bank of India</b>. Enter the bank rate and the date it took effect; add a row for each change during your claim period. Each month of interest uses the rate in force on that month's first day. <b>Check current rules:</b> the prefilled row is an example only — confirm the notified bank rate for your dates on the RBI website.</p>
-          <div class="tablewrap">
+          <div tabindex="0" class="tablewrap">
             <table class="grid narrow" id="rate-table">
               <thead><tr><th scope="col">Effective from</th><th scope="col">Bank rate (% p.a.)</th><th scope="col">Statutory rate (3×)</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
               <tbody id="rate-body"></tbody>
@@ -134,7 +134,7 @@
           </table>
 
           <h3>Annexure A · invoice-wise claim</h3>
-          <div class="tablewrap">
+          <div tabindex="0" class="tablewrap">
             <table class="breakdown annex" id="annex">
               <thead><tr>
                 <th scope="col">Invoice</th><th scope="col">Invoice date</th><th scope="col">Due date (§15)</th><th scope="col">Basis</th>
@@ -149,7 +149,7 @@
 
           <h3>Claim narrative <span class="hint">draft — review before filing</span></h3>
           <textarea id="narrative" rows="18" readonly aria-label="Claim narrative"></textarea>
-          <pre class="print-only" id="narrative-print"></pre>
+          <pre tabindex="0" class="print-only" id="narrative-print"></pre>
           <div class="btnrow">
             <button class="btn primary" id="copy" type="button">Copy narrative</button>
             <button class="btn ghost" id="csv-a" type="button">Annexure A (CSV)</button>
