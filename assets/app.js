@@ -52,10 +52,7 @@
       var s = JSON.parse(localStorage.getItem(KEY));
       if (s && Array.isArray(s.invoices) && Array.isArray(s.rates)) {
         s.party = s.party || {};
-        // Before 22 December 2026 no rule was saved: with one rate both rules give the same
-        // interest, with several the claim keeps the old one until the user changes it.
-        if (!s.rateRule) s.rateRule = s.rates.filter(function (r) { return r.from || r.rate; }).length > 1 ? "month-start" : "days";
-        return s;
+        return S.openSaved(s, today());
       }
     } catch (e) { /* corrupt or blocked storage: start fresh */ }
     return blank();
@@ -90,7 +87,7 @@
     state.invoices.forEach(function (inv, i) {
       var tr = el("tr");
       INV_COLS.forEach(function (c) {
-        var td = el("td");
+        var td = el("td", { "data-label": c.label });
         var inp = el("input", { type: c.type, "aria-label": c.label + " (row " + (i + 1) + ")" });
         if (c.mode) inp.setAttribute("inputmode", c.mode);
         inp.value = inv[c.k] || "";
@@ -119,11 +116,11 @@
       from.value = r.from || "";
       var rate = el("input", { type: "text", inputmode: "decimal", "aria-label": "Bank rate percent (row " + (i + 1) + ")" });
       rate.value = r.rate || "";
-      var out = el("td", { "class": "out" });
+      var out = el("td", { "class": "out", "data-label": "Statutory rate (3×)" });
       function paint() { var b = S.parseRate(rate.value); out.textContent = b === null ? "—" : S.fmtRate(b * 3); }
       from.addEventListener("input", function () { r.from = from.value; update(); });
       rate.addEventListener("input", function () { r.rate = rate.value; paint(); update(); });
-      var t1 = el("td"), t2 = el("td"), t4 = el("td");
+      var t1 = el("td", { "data-label": "Effective from" }), t2 = el("td", { "data-label": "Bank rate (% p.a.)" }), t4 = el("td");
       t1.appendChild(from); t2.appendChild(rate);
       t4.appendChild(rmButton("Remove bank rate row " + (i + 1), function () {
         state.rates.splice(i, 1); renderRates(); update();
@@ -162,6 +159,15 @@
     }
     setText("rate-note-text", text.join(" "));
     $("rate-note").hidden = !text.length;
+    return old;
+  }
+
+  // On a phone each table row is stacked, and every value shows its column's name.
+  function labelCells(table) {
+    var heads = table.querySelectorAll("thead th");
+    table.querySelectorAll("tbody tr:not(.total)").forEach(function (tr) {
+      for (var i = 0; i < tr.children.length; i++) tr.children[i].setAttribute("data-label", heads[i].textContent);
+    });
   }
 
   // ---------- parties ----------
@@ -207,10 +213,11 @@
     });
     var t = claim.totals, tr2 = el("tr", { "class": "total" });
     tr2.appendChild(el("td", { colspan: "6" }, "Total"));
-    tr2.appendChild(el("td", { "class": "num" }, S.fmtMoney(t.amount)));
-    tr2.appendChild(el("td", { "class": "num" }, S.fmtMoney(t.principalOutstanding)));
-    tr2.appendChild(el("td", { "class": "num" }, S.fmtMoney(t.interest)));
+    tr2.appendChild(el("td", { "class": "num", "data-label": "Amount" }, S.fmtMoney(t.amount)));
+    tr2.appendChild(el("td", { "class": "num", "data-label": "Unpaid" }, S.fmtMoney(t.principalOutstanding)));
+    tr2.appendChild(el("td", { "class": "num", "data-label": "Interest" }, S.fmtMoney(t.interest)));
     body.appendChild(tr2);
+    labelCells($("annex"));
   }
 
   function renderWorkings(claim) {
@@ -240,7 +247,7 @@
         tr.appendChild(el("td", { "class": "num" }, S.fmtMoney(x.closing)));
         tb.appendChild(tr);
       });
-      tbl.appendChild(tb); wrap.appendChild(tbl); d.appendChild(wrap);
+      tbl.appendChild(tb); labelCells(tbl); wrap.appendChild(tbl); d.appendChild(wrap);
       box.appendChild(d);
     });
     if (!any) box.appendChild(el("p", { "class": "help" }, "No invoice is past its statutory due date, so there are no interest workings."));
@@ -260,11 +267,12 @@
     }
     lastClaim = claim;
     showErrors(claim.errors);
-    renderRateNote(claim);
+    var old = renderRateNote(claim);
     var t = claim.totals;
     setText("r-asof", S.fmtDateIN(claim.asOf));
     setText("r-claim", S.fmtMoney(t.claim));
-    setText("r-sub", t.delayedCount + " of " + claim.rows.length + " invoice(s) paid or still unpaid after the §15 due date");
+    setText("r-sub", t.delayedCount + " of " + claim.rows.length + " invoice(s) paid or still unpaid after the §15 due date" +
+      (old ? ". The bank rate used is out of date since " + S.fmtDateIN(old.day) + ": see section 2, RBI bank rate" : ""));
     setText("r-count", String(claim.rows.length));
     setText("r-amount", S.fmtMoney(t.amount));
     setText("r-principal", S.fmtMoney(t.principalOutstanding));
@@ -324,7 +332,11 @@
     var ds = document.querySelectorAll("details.work");
     for (var i = 0; i < ds.length; i++) ds[i].open = true;
   });
-  $("example").addEventListener("click", function () { state = example(); rerenderAll(); status("Example loaded."); });
+  $("example").addEventListener("click", function () {
+    if (state.invoices.some(function (inv) { return inv.ref || inv.amount; }) &&
+      !window.confirm("Replace the claim you entered with the made-up example?")) return;
+    state = example(); rerenderAll(); status("Example loaded.");
+  });
   $("clear").addEventListener("click", function () {
     if (!window.confirm("Clear all invoices, rates and party details from this browser?")) return;
     state = blank(); rerenderAll(); status("Cleared.");

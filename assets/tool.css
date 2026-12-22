@@ -34,3 +34,13 @@ details.work summary { cursor:pointer; font-size:.88rem; font-weight:600; }
   .print-only { display:block; white-space:pre-wrap; font-size:.8rem; }
   details.work { break-inside:avoid; }
 }
+/* On a phone a wide table would cut its figures: stack each row, with the column name beside each value. */
+@media screen and (max-width:560px) {
+  table.grid, table.grid.narrow, .annex { min-width:0; }
+  .tablewrap thead { position:absolute; clip:rect(0 0 0 0); }
+  .tablewrap tr { display:block; border-top:1px solid var(--line-2); padding:8px 0; }
+  .tablewrap td { display:flex; justify-content:space-between; align-items:center; gap:14px; border:0; padding:3px 0; text-align:right; max-width:none; }
+  .tablewrap td[data-label]::before { content:attr(data-label); flex:0 0 40%; text-align:left; font-family:var(--sans); font-size:.78rem; font-weight:400; color:var(--ink-2); }
+  .annex td.basis { max-width:none; }
+  .tablewrap td .rm { margin-left:auto; }
+}

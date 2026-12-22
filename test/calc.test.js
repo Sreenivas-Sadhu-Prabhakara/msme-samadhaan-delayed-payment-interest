@@ -215,3 +215,30 @@ test("exports show both rates of a split month", () => {
   assert.match(S.workingsCSV(claim), /5\.75% \(13 days\) \/ 6\.25% \(17 days\),17\.25% \(13 days\) \/ 18\.75% \(17 days\),1508\.33/);
   assert.match(S.narrative(claim, {}), /17\.25% \(3 × bank rate 5\.75%\), 18\.75% \(3 × bank rate 6\.25%\), as the bank rate changed/);
 });
+
+test("a saved claim with no invoice starts with the RBI rates and today's date", () => {
+  const blank = { ref: "", invoiceDate: "", amount: "" };
+  const s = S.openSaved({ asOf: "2026-09-10", rates: [{ from: "2023-02-08", rate: "6.75" }], invoices: [blank], party: {} }, "2026-12-22");
+  assert.deepEqual([s.asOf, s.rates, s.rateRule], ["2026-12-22", S.rbiRows(), "days"]);
+});
+
+test("a saved claim with an invoice keeps its date, rates and rule", () => {
+  const rates = [{ from: "2023-02-08", rate: "6.75" }];
+  const inv = { ref: "A", invoiceDate: "2025-01-10", amount: "100" };
+  const one = S.openSaved({ asOf: "2026-09-10", rates, invoices: [inv] }, "2026-12-22");
+  assert.deepEqual([one.asOf, one.rates, one.rateRule], ["2026-09-10", rates, "days"]);
+  const two = S.openSaved({ asOf: "2026-09-10", rates: rates.concat({ from: "2025-02-07", rate: "6.50" }), invoices: [inv] }, "2026-12-22");
+  assert.equal(two.rateRule, "month-start");
+});
+
+test("an unpaid invoice that can still be paid in time is named, up to and on its due date", () => {
+  const inv = [{ ref: "N", invoiceDate: "2026-12-01", amount: "100" }]; // due 16 December 2026
+  assert.match(S.computeClaim(inv, "2026-12-16", S.rbiRows()).errors[0], /Invoice N can still be paid in time until 16-12-2026/);
+  assert.deepEqual(S.computeClaim(inv, "2026-12-17", S.rbiRows()).errors, []);
+});
+
+test("annexure CSV does not call an invoice paid on its due date late", () => {
+  const paid = (on) => S.annexureCSV(S.computeClaim([{ ref: "P", invoiceDate: "2026-12-01", amount: "100", paidDate: on }], "2026-12-22", S.rbiRows()));
+  assert.match(paid("2026-12-16"), /Paid in time/);
+  assert.match(paid("2026-12-17"), /Paid late/);
+});

@@ -138,6 +138,20 @@
       rows.filter(function (r) { return r.from && r.from > last; }));
   }
 
+  // A claim read back from the browser. With no invoice entered there are no figures to keep, so it
+  // starts on today's date, and the single rate the tool filled in before 22 December 2026 goes.
+  // Before that day no rule was saved: with one rate both rules give the same interest, with
+  // several the claim keeps the old one until the user changes it.
+  function openSaved(s, today) {
+    var entered = s.invoices.some(function (inv) { return Object.keys(inv).some(function (k) { return inv[k]; }); });
+    if (!entered) {
+      s.asOf = today;
+      if (s.rates.length === 1 && s.rates[0].from === "2023-02-08" && s.rates[0].rate === "6.75") s.rates = rbiRows();
+    }
+    if (!s.rateRule) s.rateRule = entered && s.rates.filter(function (r) { return r.from || r.rate; }).length > 1 ? "month-start" : "days";
+    return s;
+  }
+
   // First day up to `asOf` on which a schedule differs from the RBI table, or null.
   // A row later than the table is the user's own newer rate, not a difference.
   function firstOutdated(schedule, asOf) {
@@ -274,6 +288,9 @@
       if (!inv.ref && !inv.invoiceDate && !inv.amount && !inv.paidDate) continue; // blank row
       var r = computeInvoice(inv, asOf, ns.schedule, monthStart);
       if (r.error) { errors.push(r.error); continue; }
+      if (!r.paid && r.due >= asOf) {
+        errors.push((r.ref ? "Invoice " + r.ref : "This invoice") + " can still be paid in time until " + fmtDateIN(r.due) + ". Its amount is counted in the claim: remove the row or change the claim date before you file.");
+      }
       rows.push(r);
       tot.amount += r.amount;
       tot.principalOutstanding += r.outstanding;
@@ -302,7 +319,7 @@
     var lines = [head.map(csvCell).join(",")];
     claim.rows.forEach(function (r) {
       lines.push([r.ref, fmtDate(r.invoiceDay), fmtDate(r.acceptanceDay), r.agreedDay === null ? "" : fmtDate(r.agreedDay),
-        fmtDate(r.due), fmtDate(r.interestFrom), fmtDate(r.end), r.paid ? "Paid late" : "Unpaid",
+        fmtDate(r.due), fmtDate(r.interestFrom), fmtDate(r.end), r.paid ? (r.delayed ? "Paid late" : "Paid in time") : "Unpaid",
         r.days, fmtPlain(r.amount), fmtPlain(r.outstanding), fmtPlain(r.interest), r.basis].map(csvCell).join(","));
     });
     var t = claim.totals;
@@ -377,7 +394,7 @@
   return {
     parseDate: parseDate, fmtDate: fmtDate, fmtDateIN: fmtDateIN, addMonths: addMonths,
     parseMoney: parseMoney, fmtMoney: fmtMoney, fmtPlain: fmtPlain, parseRate: parseRate, fmtRate: fmtRate,
-    RBI_RATES: RBI_RATES, RBI_CHECKED: RBI_CHECKED, RBI_URL: RBI_URL, rbiRows: rbiRows, takeRbiRates: takeRbiRates,
+    RBI_RATES: RBI_RATES, RBI_CHECKED: RBI_CHECKED, RBI_URL: RBI_URL, rbiRows: rbiRows, takeRbiRates: takeRbiRates, openSaved: openSaved,
     firstOutdated: firstOutdated, rateText: rateText, normaliseSchedule: normaliseSchedule, rateOn: rateOn, statutoryDueDate: statutoryDueDate,
     compoundInterest: compoundInterest, computeInvoice: computeInvoice, computeClaim: computeClaim,
     annexureCSV: annexureCSV, workingsCSV: workingsCSV, narrative: narrative

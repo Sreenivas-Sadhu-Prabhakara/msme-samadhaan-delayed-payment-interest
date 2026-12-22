@@ -86,6 +86,9 @@ The maths is in `assets/calc.js` (pure functions, money as BigInt paise, rates a
   tool filled in one rate, 6.75% from 8 February 2023, which has been too high since 7 February 2025,
   and charged a whole month at the rate of its first day. The tool shows what is out of date and what
   the RBI rates would give; one button takes them. A claim you already filed does not change.
+- The **MSMED (Amendment) Act 2026**, in force since 15 October 2026, changed how councils handle a
+  case. It did not change the 15 and 45 days or the interest rate. The tool does not track the new
+  council steps and time limits: ask your council.
 - It does **not** check eligibility (Udyam registration as micro/small at the time of supply),
   limitation, or the buyer's defences, does not file anything on the MSME ODR portal, and does not
   cover the Income Tax Act treatment of the interest. The narrative is a draft to review, not legal
