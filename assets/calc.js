@@ -12,6 +12,20 @@
   var MAX_AGREED_DAYS = 45; // §15 proviso
   var MULTIPLIER = 3; // §16: three times the bank rate
 
+  // RBI bank rate from each date, read from the RBI press release `prid`. The only copy of these
+  // figures. The RBI can change the rate at any policy decision; users add later rows themselves.
+  var RBI_URL = "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=";
+  var RBI_CHECKED = "2026-12-22";
+  var RBI_RATES = [
+    { from: "2023-02-08", rate: "6.75", prid: "55178" },
+    { from: "2025-02-07", rate: "6.50", prid: "59692" },
+    { from: "2025-04-09", rate: "6.25", prid: "60176" },
+    { from: "2025-06-06", rate: "5.75", prid: "60604" },
+    { from: "2025-12-05", rate: "5.50", prid: "61749" },
+    { from: "2026-10-07", rate: "5.75", prid: "63742" },
+    { from: "2026-12-04", rate: "6.25", prid: "64116" }
+  ];
+
   // ---------- dates ----------
   function parseDate(s) {
     if (typeof s !== "string") return null;
@@ -112,6 +126,50 @@
     return hit;
   }
 
+  // Fresh form rows holding the RBI table.
+  function rbiRows() {
+    return RBI_RATES.map(function (r) { return { from: r.from, rate: r.rate }; });
+  }
+
+  // The RBI table plus the user's own rows from before it starts or after it ends.
+  function takeRbiRates(rows) {
+    var first = RBI_RATES[0].from, last = RBI_RATES[RBI_RATES.length - 1].from;
+    return rows.filter(function (r) { return r.from && r.from < first; }).concat(rbiRows(),
+      rows.filter(function (r) { return r.from && r.from > last; }));
+  }
+
+  // First day up to `asOf` on which a schedule differs from the RBI table, or null.
+  // A row later than the table is the user's own newer rate, not a difference.
+  function firstOutdated(schedule, asOf) {
+    var rbi = normaliseSchedule(RBI_RATES).schedule;
+    var last = Math.min(asOf, rbi[rbi.length - 1].from);
+    var days = rbi.concat(schedule).map(function (r) { return r.from; })
+      .filter(function (d) { return d >= rbi[0].from && d <= last; }).sort(function (a, b) { return a - b; });
+    for (var i = 0; i < days.length; i++) {
+      var own = rateOn(schedule, days[i]), right = rateOn(rbi, days[i]);
+      if (own !== null && own !== right) return { day: days[i], own: own, rbi: right, now: rbi.filter(function (r) { return r.from <= asOf; }).pop() };
+    }
+    return null;
+  }
+
+  // Runs of days from `from` to `to` at one bank rate, or null if the schedule starts later.
+  function splitByRate(schedule, from, to) {
+    if (rateOn(schedule, from) === null) return null;
+    var out = [];
+    for (var i = 0; i < schedule.length; i++) {
+      var a = Math.max(from, schedule[i].from);
+      var b = i + 1 < schedule.length ? Math.min(to, schedule[i + 1].from - 1) : to;
+      if (a <= b) out.push({ days: b - a + 1, bankBps: schedule[i].bps });
+    }
+    return out;
+  }
+
+  // "17.25%", or "17.25% (13 days) / 18.75% (17 days)" when the rate changed inside the period.
+  function rateText(parts, times) {
+    if (parts.length === 1) return fmtRate(parts[0].bankBps * times);
+    return parts.map(function (p) { return fmtRate(p.bankBps * times) + " (" + p.days + (p.days === 1 ? " day)" : " days)"); }).join(" / ");
+  }
+
   // Round half-up for non-negative BigInt division.
   function divRound(n, d) {
     return (n * 2n + d) / (2n * d);
@@ -134,8 +192,10 @@
   // Interest accrues from due+1 to `end` inclusive (end - due days). Rests fall on monthly
   // anniversaries of the due date; each full month earns balance × (3 × bank rate) / 12, and is
   // added to the balance. A final part-month earns simple interest × days / 365.
-  // The bank rate used for a month is the one in force on that month's first interest day.
-  function compoundInterest(principal, due, end, schedule) {
+  // A period in which the bank rate changed is charged at each rate for its own days. With
+  // `monthStart` the whole period takes the rate of its first day instead: claims saved before
+  // 22 December 2026 with several rates were worked out that way and keep it.
+  function compoundInterest(principal, due, end, schedule, monthStart) {
     var rests = [];
     var bal = principal;
     if (end <= due) return { interest: 0n, days: 0, rests: rests, closing: principal };
@@ -144,16 +204,18 @@
       var next = addMonths(due, k);
       var full = next <= end;
       var stop = full ? next : end;
-      var bank = rateOn(schedule, start + 1);
-      if (bank === null) return { error: "No bank rate covers " + fmtDate(start + 1) + ". Add a bank-rate row effective on or before that date." };
-      var annual = BigInt(bank * MULTIPLIER);
+      var parts = splitByRate(schedule, start + 1, stop);
+      if (parts === null) return { error: "No bank rate covers " + fmtDate(start + 1) + ". Add a bank-rate row effective on or before that date." };
       var days = stop - start;
+      if (monthStart) parts = [{ days: days, bankBps: parts[0].bankBps }];
+      // Sum of yearly rate x days, so one rate for the whole period gives balance x rate / 12.
+      var rateDays = BigInt(parts.reduce(function (sum, p) { return sum + p.bankBps * MULTIPLIER * p.days; }, 0));
       var interest = full
-        ? divRound(bal * annual, 12n * 10000n)
-        : divRound(bal * annual * BigInt(days), 365n * 10000n);
+        ? divRound(bal * rateDays, 12n * 10000n * BigInt(days))
+        : divRound(bal * rateDays, 365n * 10000n);
       rests.push({
         from: start + 1, to: stop, days: days, kind: full ? "month" : "days",
-        opening: bal, bankBps: bank, annualBps: bank * MULTIPLIER, interest: interest, closing: bal + interest
+        opening: bal, rates: parts, interest: interest, closing: bal + interest
       });
       bal += interest;
       if (!full || next === end) break;
@@ -165,7 +227,7 @@
 
   // ---------- one invoice ----------
   // inv: {ref, invoiceDate, acceptanceDate, agreedDate, amount, paidDate} as strings from the form.
-  function computeInvoice(inv, asOf, schedule) {
+  function computeInvoice(inv, asOf, schedule, monthStart) {
     var label = inv.ref ? "Invoice " + inv.ref : "This invoice";
     var invDay = parseDate(inv.invoiceDate);
     if (invDay === null) return { error: label + ": enter a valid invoice / delivery date." };
@@ -189,7 +251,7 @@
     }
     var dd = statutoryDueDate(accDay, agreed);
     var end = paid === null ? asOf : paid;
-    var ci = compoundInterest(amount, dd.due, end, schedule);
+    var ci = compoundInterest(amount, dd.due, end, schedule, monthStart);
     if (ci.error) return { error: label + ": " + ci.error };
     return {
       ref: inv.ref || "", invoiceDay: invDay, acceptanceDay: accDay, agreedDay: agreed,
@@ -200,7 +262,7 @@
   }
 
   // ---------- whole claim ----------
-  function computeClaim(invoices, asOfStr, scheduleRows) {
+  function computeClaim(invoices, asOfStr, scheduleRows, monthStart) {
     var asOf = parseDate(asOfStr);
     if (asOf === null) return { error: "Enter a valid claim (as-of) date." };
     var ns = normaliseSchedule(scheduleRows);
@@ -210,7 +272,7 @@
     for (var i = 0; i < invoices.length; i++) {
       var inv = invoices[i];
       if (!inv.ref && !inv.invoiceDate && !inv.amount && !inv.paidDate) continue; // blank row
-      var r = computeInvoice(inv, asOf, ns.schedule);
+      var r = computeInvoice(inv, asOf, ns.schedule, monthStart);
       if (r.error) { errors.push(r.error); continue; }
       rows.push(r);
       tot.amount += r.amount;
@@ -256,7 +318,7 @@
     claim.rows.forEach(function (r) {
       r.rests.forEach(function (x) {
         lines.push([r.ref, fmtDate(x.from), fmtDate(x.to), x.kind === "month" ? "Monthly rest" : "Part month",
-          x.days, fmtPlain(x.opening), fmtRate(x.bankBps), fmtRate(x.annualBps), fmtPlain(x.interest), fmtPlain(x.closing)].map(csvCell).join(","));
+          x.days, fmtPlain(x.opening), rateText(x.rates, 1), rateText(x.rates, MULTIPLIER), fmtPlain(x.interest), fmtPlain(x.closing)].map(csvCell).join(","));
       });
     });
     return lines.join("\r\n") + "\r\n";
@@ -272,10 +334,10 @@
     var t = claim.totals;
     var delayed = claim.rows.filter(function (r) { return r.delayed; });
     var rates = {};
-    delayed.forEach(function (r) { r.rests.forEach(function (x) { rates[x.bankBps] = true; }); });
+    delayed.forEach(function (r) { r.rests.forEach(function (x) { x.rates.forEach(function (p) { rates[p.bankBps] = true; }); }); });
     var rateList = Object.keys(rates).map(Number).sort(function (a, b) { return a - b; });
-    var rateText = rateList.length
-      ? rateList.map(function (b) { return fmtRate(b * MULTIPLIER) + " (3 × bank rate " + fmtRate(b) + ")"; }).join(", ")
+    var ratesUsed = rateList.length
+      ? rateList.map(function (b) { return fmtRate(b * MULTIPLIER) + " (3 × bank rate " + fmtRate(b) + ")"; }).join(", ") + (rateList.length > 1 ? ", as the bank rate changed" : "")
       : "three times the bank rate notified by the Reserve Bank of India";
     var out = [];
     out.push("Subject: Reference under Section 18 of the MSMED Act, 2006 for recovery of delayed payment with interest under Sections 15–17 — " + sup + " v. " + buyer);
@@ -290,7 +352,7 @@
     out.push("3. Under Section 15 of the MSMED Act, the buyer was required to pay on or before the date agreed in writing, which cannot exceed 45 days from the day of acceptance or deemed acceptance, or, where there is no agreement, before the appointed day (the day following 15 days from acceptance). The statutory due date for each invoice and its basis are shown in Annexure A.");
     out.push("");
     if (delayed.length) {
-      out.push("4. Payment of " + delayed.length + " invoice(s) was not made by the statutory due date. Under Section 16, the buyer is liable, notwithstanding any agreement or law to the contrary, to pay compound interest with monthly rests at three times the bank rate notified by the Reserve Bank, from the day following the due date. Interest has been computed at " + rateText + ", month by month, as set out in Annexure B (workings).");
+      out.push("4. Payment of " + delayed.length + " invoice(s) was not made by the statutory due date. Under Section 16, the buyer is liable, notwithstanding any agreement or law to the contrary, to pay compound interest with monthly rests at three times the bank rate notified by the Reserve Bank, from the day following the due date. Interest has been computed at " + ratesUsed + ", month by month, as set out in Annexure B (workings).");
     } else {
       out.push("4. On the dates entered, no invoice was paid after its statutory due date, so no interest arises under Section 16.");
     }
@@ -299,7 +361,7 @@
     out.push("   (a) Principal outstanding: " + fmtMoney(t.principalOutstanding));
     out.push("   (b) Interest under Section 16 (on paid-late and unpaid invoices): " + fmtMoney(t.interest));
     out.push("   (c) Total claimed under Section 17: " + fmtMoney(t.claim));
-    out.push("   Interest continues to accrue on unpaid amounts at the same rate with monthly rests until payment.");
+    out.push("   Interest continues to accrue on unpaid amounts at three times the bank rate with monthly rests until payment.");
     out.push("");
     out.push("6. " + (p.reminders || "[Describe reminders / demand notices sent to the buyer, with dates.]"));
     out.push("");
@@ -315,7 +377,8 @@
   return {
     parseDate: parseDate, fmtDate: fmtDate, fmtDateIN: fmtDateIN, addMonths: addMonths,
     parseMoney: parseMoney, fmtMoney: fmtMoney, fmtPlain: fmtPlain, parseRate: parseRate, fmtRate: fmtRate,
-    normaliseSchedule: normaliseSchedule, rateOn: rateOn, statutoryDueDate: statutoryDueDate,
+    RBI_RATES: RBI_RATES, RBI_CHECKED: RBI_CHECKED, RBI_URL: RBI_URL, rbiRows: rbiRows, takeRbiRates: takeRbiRates,
+    firstOutdated: firstOutdated, rateText: rateText, normaliseSchedule: normaliseSchedule, rateOn: rateOn, statutoryDueDate: statutoryDueDate,
     compoundInterest: compoundInterest, computeInvoice: computeInvoice, computeClaim: computeClaim,
     annexureCSV: annexureCSV, workingsCSV: workingsCSV, narrative: narrative
   };

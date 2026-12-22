@@ -95,14 +95,13 @@ test("one day late earns one day of interest", () => {
   assert.equal(r.interest, 20250n); // ₹3,65,000 × 20.25% / 365 = ₹202.50
 });
 
-test("bank rate change applies from the month that starts after it", () => {
+test("a claim saved under the old rule charges a whole month at the rate of its first day", () => {
   const s2 = S.normaliseSchedule([{ from: "2023-02-08", rate: "6.75" }, { from: "2024-02-20", rate: "6.50" }]).schedule;
-  const r = S.compoundInterest(10000000n, d("2024-01-16"), d("2024-03-16"), s2);
-  assert.equal(r.rests[0].bankBps, 675);
-  assert.equal(r.rests[1].bankBps, 675); // month starts 17 Feb, before the change
-  const r2 = S.compoundInterest(10000000n, d("2024-01-16"), d("2024-04-16"), s2);
-  assert.equal(r2.rests[2].bankBps, 650);
-  assert.equal(r2.rests[2].annualBps, 1950);
+  const r = S.compoundInterest(10000000n, d("2024-01-16"), d("2024-03-16"), s2, true);
+  assert.equal(r.rests[0].rates[0].bankBps, 675);
+  assert.deepEqual(r.rests[1].rates, [{ days: 29, bankBps: 675 }]); // month starts 17 Feb, before the change
+  const r2 = S.compoundInterest(10000000n, d("2024-01-16"), d("2024-04-16"), s2, true);
+  assert.deepEqual(r2.rests[2].rates, [{ days: 31, bankBps: 650 }]);
 });
 
 test("missing rate coverage is an error, not a silent zero", () => {
@@ -171,4 +170,48 @@ test("narrative cites the Act and states the total", () => {
   assert.match(text, /Acme Tools v\. Big Buyer Ltd/);
   assert.ok(text.includes(S.fmtMoney(claim.totals.claim)));
   assert.match(text, /20\.25% \(3 × bank rate 6\.75%\)/);
+});
+
+const RBI = S.normaliseSchedule(S.rbiRows()).schedule;
+
+test("RBI bank rate on the last day of each rate and the first day of the next", () => {
+  [["2023-02-08", 675], ["2025-02-06", 675], ["2025-02-07", 650], ["2025-04-08", 650], ["2025-04-09", 625],
+    ["2025-06-05", 625], ["2025-06-06", 575], ["2025-12-04", 575], ["2025-12-05", 550],
+    ["2026-10-06", 550], ["2026-10-07", 575], ["2026-12-03", 575], ["2026-12-04", 625], ["2026-12-22", 625]]
+    .forEach(([day, bps]) => assert.equal(S.rateOn(RBI, d(day)), bps, day));
+  assert.equal(S.rateOn(RBI, d("2023-02-07")), null);
+});
+
+test("each rate counts for its own days when it changes inside a month", () => {
+  // Interest days 21 Nov to 20 Dec 2026: 13 at 17.25%, 17 at 18.75%, average 18.10%.
+  const r = S.compoundInterest(10000000n, d("2026-11-20"), d("2026-12-20"), RBI);
+  assert.deepEqual(r.rests[0].rates, [{ days: 13, bankBps: 575 }, { days: 17, bankBps: 625 }]);
+  assert.equal(r.interest, 150833n); // 1,00,000 x 18.10% / 12
+  // One day each side of the change.
+  assert.equal(S.compoundInterest(10000000n, d("2026-12-02"), d("2026-12-03"), RBI).interest, 4726n);
+  assert.equal(S.compoundInterest(10000000n, d("2026-12-03"), d("2026-12-04"), RBI).interest, 5137n);
+  assert.equal(S.rateText(r.rests[0].rates, 3), "17.25% (13 days) / 18.75% (17 days)");
+});
+
+test("the old prefilled rate is named as out of date, with the date", () => {
+  assert.deepEqual(S.firstOutdated(sched, d("2026-12-22")),
+    { day: d("2025-02-07"), own: 675, rbi: 650, now: { from: d("2026-12-04"), bps: 625 } });
+  assert.equal(S.firstOutdated(sched, d("2025-02-06")), null);
+  assert.equal(S.firstOutdated(RBI, d("2026-12-22")), null);
+});
+
+test("a user's own newer or older row is kept and is not called out of date", () => {
+  const rows = [{ from: "2022-12-07", rate: "6.50" }, { from: "2023-02-08", rate: "6.75" }, { from: "2027-02-05", rate: "6.00" }];
+  const taken = S.takeRbiRates(rows);
+  assert.equal(taken.length, S.RBI_RATES.length + 2);
+  const s = S.normaliseSchedule(taken).schedule;
+  assert.equal(S.firstOutdated(s, d("2027-03-01")), null);
+  assert.equal(S.rateOn(s, d("2027-02-04")), 625);
+  assert.equal(S.rateOn(s, d("2027-02-05")), 600);
+});
+
+test("exports show both rates of a split month", () => {
+  const claim = S.computeClaim([{ ref: "A", invoiceDate: "2026-11-05", amount: "100000" }], "2026-12-20", S.rbiRows());
+  assert.match(S.workingsCSV(claim), /5\.75% \(13 days\) \/ 6\.25% \(17 days\),17\.25% \(13 days\) \/ 18\.75% \(17 days\),1508\.33/);
+  assert.match(S.narrative(claim, {}), /17\.25% \(3 × bank rate 5\.75%\), 18\.75% \(3 × bank rate 6\.25%\), as the bank rate changed/);
 });

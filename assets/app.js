@@ -21,8 +21,8 @@
   function blank() {
     return {
       asOf: today(),
-      // Example only — the UI labels it "check current rules".
-      rates: [{ from: "2023-02-08", rate: "6.75" }],
+      rates: S.rbiRows(),
+      rateRule: "days",
       invoices: [{ ref: "", invoiceDate: "", acceptanceDate: "", agreedDate: "", amount: "", paidDate: "" }],
       party: { category: "micro" }
     };
@@ -31,7 +31,8 @@
   function example() {
     return {
       asOf: "2024-06-30",
-      rates: [{ from: "2023-02-08", rate: "6.75" }],
+      rates: S.rbiRows(),
+      rateRule: "days",
       invoices: [
         { ref: "INV-0412", invoiceDate: "2024-01-01", acceptanceDate: "", agreedDate: "", amount: "1,00,000", paidDate: "2024-03-26" },
         { ref: "INV-0431", invoiceDate: "2024-01-20", acceptanceDate: "", agreedDate: "2024-04-30", amount: "2,36,000", paidDate: "" },
@@ -49,7 +50,13 @@
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY));
-      if (s && Array.isArray(s.invoices) && Array.isArray(s.rates)) { s.party = s.party || {}; return s; }
+      if (s && Array.isArray(s.invoices) && Array.isArray(s.rates)) {
+        s.party = s.party || {};
+        // Before 22 December 2026 no rule was saved: with one rate both rules give the same
+        // interest, with several the claim keeps the old one until the user changes it.
+        if (!s.rateRule) s.rateRule = s.rates.filter(function (r) { return r.from || r.rate; }).length > 1 ? "month-start" : "days";
+        return s;
+      }
     } catch (e) { /* corrupt or blocked storage: start fresh */ }
     return blank();
   }
@@ -127,6 +134,36 @@
     });
   }
 
+  function renderRateSources() {
+    var p = $("rate-src");
+    p.textContent = "Bank rates checked on " + S.fmtDateIN(S.parseDate(S.RBI_CHECKED)) + ". RBI press releases: ";
+    S.RBI_RATES.forEach(function (r, i) {
+      if (i) p.appendChild(document.createTextNode(", "));
+      p.appendChild(el("a", { href: S.RBI_URL + r.prid }, S.fmtDateIN(S.parseDate(r.from))));
+    });
+    p.appendChild(document.createTextNode(". If the RBI has changed the rate since, add a row."));
+  }
+
+  // Says what is out of date in the saved rates and what the RBI rates would give. Changes nothing.
+  function renderRateNote(claim) {
+    var old = S.firstOutdated(claim.schedule, claim.asOf), text = [];
+    if (old) {
+      text.push("Your saved bank rate of " + S.fmtRate(old.own) + " has not matched the RBI rate since " + S.fmtDateIN(old.day) +
+        ", when that was " + S.fmtRate(old.rbi) + ". The RBI rate is " + S.fmtRate(old.now.bps) + " from " + S.fmtDateIN(old.now.from) + ".");
+    }
+    if (state.rateRule === "month-start") {
+      text.push("This saved claim charges a whole month at the rate of its first day, as the tool did before 22-12-2026. Now each rate counts for its own days.");
+    }
+    if (text.length) {
+      var other = S.computeClaim(state.invoices, state.asOf, S.takeRbiRates(state.rates));
+      if (!other.error && other.totals.interest !== claim.totals.interest) {
+        text.push("With the RBI rates for their own days the interest is " + S.fmtMoney(other.totals.interest) + " instead of " + S.fmtMoney(claim.totals.interest) + ".");
+      }
+    }
+    setText("rate-note-text", text.join(" "));
+    $("rate-note").hidden = !text.length;
+  }
+
   // ---------- parties ----------
   function bindParties() {
     PARTY.forEach(function (k) {
@@ -198,7 +235,7 @@
         tr.appendChild(el("td", {}, S.fmtDateIN(x.from) + " to " + S.fmtDateIN(x.to) + (x.kind === "month" ? " · monthly rest" : " · part month")));
         tr.appendChild(el("td", { "class": "num" }, String(x.days)));
         tr.appendChild(el("td", { "class": "num" }, S.fmtMoney(x.opening)));
-        tr.appendChild(el("td", { "class": "num" }, S.fmtRate(x.annualBps) + (x.kind === "month" ? " ÷ 12" : " × " + x.days + "/365")));
+        tr.appendChild(el("td", { "class": "num" }, S.rateText(x.rates, 3) + (x.kind === "month" ? " ÷ 12" : " × " + x.days + "/365")));
         tr.appendChild(el("td", { "class": "num" }, S.fmtMoney(x.interest)));
         tr.appendChild(el("td", { "class": "num" }, S.fmtMoney(x.closing)));
         tb.appendChild(tr);
@@ -211,9 +248,10 @@
 
   function update() {
     save();
-    var claim = S.computeClaim(state.invoices, state.asOf, state.rates);
+    var claim = S.computeClaim(state.invoices, state.asOf, state.rates, state.rateRule === "month-start");
     if (claim.error) {
       lastClaim = null;
+      $("rate-note").hidden = true;
       showErrors([claim.error]);
       ["r-claim", "r-sub", "r-count", "r-amount", "r-principal", "r-interest", "r-total", "r-asof"].forEach(function (id) { setText(id, "—"); });
       $("annex-body").textContent = ""; $("workings").textContent = "";
@@ -222,6 +260,7 @@
     }
     lastClaim = claim;
     showErrors(claim.errors);
+    renderRateNote(claim);
     var t = claim.totals;
     setText("r-asof", S.fmtDateIN(claim.asOf));
     setText("r-claim", S.fmtMoney(t.claim));
@@ -259,6 +298,11 @@
 
   $("add-inv").addEventListener("click", function () { state.invoices.push(blank().invoices[0]); renderInvoices(); update(); });
   $("add-rate").addEventListener("click", function () { state.rates.push({ from: "", rate: "" }); renderRates(); update(); });
+  $("take-rates").addEventListener("click", function () {
+    state.rates = S.takeRbiRates(state.rates);
+    state.rateRule = "days";
+    renderRates(); update(); status("The RBI bank rates are in use.");
+  });
   $("copy").addEventListener("click", function () {
     var ta = $("narrative");
     if (!ta.value) { status("Nothing to copy yet."); return; }
@@ -288,6 +332,7 @@
 
   renderInvoices();
   renderRates();
+  renderRateSources();
   bindParties();
   update();
 })();
